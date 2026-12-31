@@ -1,6 +1,6 @@
 # Fleet Updater for Prusa Connect
 
-A Chrome extension that manages many Prusa printers from one page:
+Manage many Prusa printers from one page. Use it as a **Chrome extension** or as a **web app that runs on your own computer**:
 
 - **Update firmware** on every printer you pick, and see which are done, updating or waiting.
 - **Set printers ready or not ready**, several at once.
@@ -14,7 +14,16 @@ A Chrome extension that manages many Prusa printers from one page:
 
 > **Unofficial.** This project is not made, endorsed or supported by Prusa Research. "Prusa" and "Prusa Connect" belong to their owner. It uses the same web requests as the Prusa Connect site, which are not a documented public API, so it can stop working if Prusa changes the site.
 
-## Install
+## Which one?
+| | Chrome extension | Web app on your computer |
+|---|---|---|
+| **Needs** | Chrome | Node.js 22 or newer, and Chrome or Edge |
+| **Sign-in** | Uses your open Prusa Connect tab | You sign in once in a separate window |
+| **Open the page in** | Chrome | Any browser on the same computer |
+
+Both show the same page. Use only one of them at a time, because they do not know about each other's runs.
+
+## Install the extension
 
 **You need**
 - Google Chrome 116 or newer on a computer.
@@ -29,12 +38,28 @@ A Chrome extension that manages many Prusa printers from one page:
 5. Click **Load unpacked** and choose the unzipped folder, the one that contains `manifest.json`.
 6. Optional: click the puzzle-piece icon in Chrome's toolbar and pin **Fleet Updater for Prusa Connect**.
 
-## Set up
+## Set up the extension
 1. Open https://connect.prusa3d.com in the same Chrome profile and sign in.
 2. Click the extension's icon. The dashboard opens and lists your printers within a few seconds.
 3. Check that the printers and versions match what Prusa Connect shows.
 
 The dashboard uses your signed-in Prusa Connect tab. If none is open, it opens a pinned one by itself. There is nothing else to configure for the cloud service.
+
+## Run it as a web app
+1. Install [Node.js](https://nodejs.org) 22 or newer, and Google Chrome or Microsoft Edge if you have neither.
+2. Click the green **Code** button on this page, then **Download ZIP**, and unzip it.
+3. Start it:
+   - **Mac:** open the `webapp` folder and double-click `Start Fleet Updater.command`. If macOS blocks it, use the command below instead.
+   - **Windows:** open the `webapp` folder and double-click `Start Fleet Updater.bat`.
+   - **Any system:** open a terminal in the unzipped folder and run `npm start`.
+4. The page opens in your browser. Press **Sign in to Prusa** and sign in, in the window that opens. When you see your printers there, go back to the page and press **I have signed in**.
+
+You stay signed in for next time. Keep the terminal window open while you use the page. To stop, press Ctrl+C there.
+
+- **If the page says it is not connected,** open it again with the private address shown in the terminal. The address changes at every start. Do not share it.
+- **To update,** stop it, replace the files with a new download, and start it again.
+- **To remove it,** press **Sign out** first, which deletes the sign-in it keeps, then delete the folder.
+- **Tested on a Mac with Chrome.** Windows, Linux and Edge have not been tried yet. If your browser is not found, set `FLEET_BROWSER` to its full path.
 
 ## First use
 Start small, with one printer you can see.
@@ -80,7 +105,7 @@ Optional.
 1. On your server, open **Settings**, then **API credentials**, and create one with the administer scope.
 2. In the dashboard, press **Settings** and tick **Include a self-hosted Prusa Connect server**.
 3. Enter the server's address, such as `http://192.168.1.50:8080`, paste the credential, and press **Save**.
-4. Chrome asks for access to that address and to GitHub, where the firmware files come from. Allow it.
+4. In the extension, Chrome asks for access to that address and to GitHub, where the firmware files come from. Allow it.
 
 The credential is kept only in this browser. Firmware updates through a self-hosted server have been tested only against a simulated server. The ready and queue controls are for the cloud service only.
 
@@ -91,6 +116,7 @@ Nothing is collected, and no data is sent to the developer. See [PRIVACY.md](PRI
 Plain JavaScript with no dependencies or build step.
 
 - `content.js` makes requests inside your signed-in Prusa Connect tab, so the extension never sees or stores your password. `src/relay-rules.js` lists the only requests it may make.
+- `webapp/server.js` serves the page to this computer only. It refuses requests without the key made at each start, and applies the same list of allowed requests. `webapp/browser.js` runs a separate Chrome with its own profile, which holds your Prusa sign-in and makes the requests.
 - `src/providers/` holds everything that depends on Prusa's cloud or a self-hosted server.
 - `src/planner.js` and `src/runner.js` decide and run updates. `src/actions.js` handles ready states and queues.
 - `src/lock.js` can limit commands to chosen printers.

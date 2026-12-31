@@ -1,8 +1,34 @@
-import { ProviderError } from './errors.js';
+import { ProviderError, checkResponse } from './errors.js';
 
 const CONNECT = 'https://connect.prusa3d.com';
 const TAB_WAIT_MS = globalThis.TAB_WAIT_MS ?? 500;
 export const inExtension = !!globalThis.chrome?.runtime?.id;
+/** Served by webapp/server.js on this computer. */
+export const inWebapp = !inExtension && !!globalThis.document?.querySelector('meta[name="fleet-mode"][content="webapp"]');
+if (inWebapp && location.hash.startsWith('#key=')) { sessionStorage.setItem('key', location.hash.slice(5)); history.replaceState(null, '', location.pathname); }
+
+/** Asks the local program. Its answer may say blocked or setup (nothing was sent) or error (unclear). */
+async function local(path, { json, raw, header } = {}) {
+  let r;
+  try {
+    r = await fetch(path, { method: 'POST', body: raw ?? JSON.stringify(json ?? {}), headers: { 'x-fleet-key': sessionStorage.getItem('key') ?? '', ...(header ? { 'x-fleet-request': encodeURIComponent(JSON.stringify(header)) } : {}) } });
+  } catch { throw new ProviderError('unclear', 'Fleet Updater is not answering. Check that its window is still open'); }
+  if (r.status === 403) throw new ProviderError('setup', 'This page is not connected. Open it again with the private address in the Fleet Updater window');
+  return r;
+}
+async function localAnswer(path, options) {
+  const res = await (await local(path, options)).json().catch(() => null);
+  if (res?.blocked) throw new ProviderError('setup', 'This tool blocked its own request. No printer was contacted');
+  if (res?.setup) throw new ProviderError('setup', res.setup);
+  if (!res || res.error || !res.status) throw new ProviderError('unclear', res?.error ?? res?.message ?? 'No answer');
+  return res;
+}
+/** what: status, signin, signin-done or signout. */
+export async function signInStep(what) {
+  const r = await local(`/${what}`), body = await r.json().catch(() => null);
+  if (!r.ok) throw new ProviderError('setup', body?.message ?? 'That did not work');
+  return body;
+}
 
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 async function isCurrent(id) {
@@ -24,6 +50,7 @@ async function connectTab() {
 
 /** Requests go through the signed-in Prusa tab, so no sign-in is stored here. */
 export async function cloudSend(request) {
+  if (inWebapp) return localAnswer('/relay', { json: request });
   if (!inExtension) return plainFetch('', request);
   const tab = await connectTab();
   let res;
@@ -40,11 +67,13 @@ export function serverOrigin(text) {
 }
 /** Chrome asks the person before the extension may reach their own server and Prusa's firmware releases. */
 export async function allowServer(origin) {
+  if (inWebapp) return (await local('/self-origin', { json: { origin } })).ok;
   if (!inExtension) return true;
   const { protocol, hostname } = new URL(origin);
   return chrome.permissions.request({ origins: [`${protocol}//${hostname}/*`, 'https://api.github.com/*', 'https://github.com/*', 'https://release-assets.githubusercontent.com/*'] });
 }
 export const selfSend = (origin, token) => (request) => {
+  if (inWebapp) return localAnswer('/self', { raw: request.raw ?? '', header: { method: request.method, path: request.path, body: request.body, token } });
   if (inExtension && request.method !== 'GET' && !globalThis.updatesAllowed(request.path.split('/')[4])) throw new ProviderError('refused', 'Updates are locked');
   return plainFetch(origin, request, { authorization: `Bearer ${token}` });
 };
@@ -62,12 +91,13 @@ async function plainFetch(origin, { method, path, body, raw }, headers = {}) {
 
 export const githubCatalog = {
   async releases() {
+    if (inWebapp) return checkResponse(await localAnswer('/firmware-list'), 'GitHub release list');
     const r = await fetch('https://api.github.com/repos/prusa3d/Prusa-Firmware-Buddy/releases?per_page=30');
     if (!r.ok) throw new ProviderError('unclear', `GitHub release list: ${r.status}`);
     return r.json();
   },
   async file(target) {
-    const r = await fetch(target.url);
+    const r = inWebapp ? await local('/firmware', { json: { url: target.url } }) : await fetch(target.url);
     if (!r.ok) throw new ProviderError('refused', `Firmware download: ${r.status}`);
     const data = await r.arrayBuffer();
     if (!target.digest?.startsWith('sha256:')) throw new ProviderError('refused', 'GitHub gave no checksum for the file');

@@ -5,12 +5,13 @@ import { CloudProvider } from './src/providers/cloud.js';
 import { SelfHostedProvider } from './src/providers/selfhosted.js';
 import { Actions, SHEET, check, stateText } from './src/actions.js';
 import { queuesTab } from './queues.js';
-import { allowServer, cloudSend, githubCatalog, inExtension, selfSend, serverOrigin, store } from './src/transport.js';
+import { allowServer, cloudSend, githubCatalog, inExtension, inWebapp, selfSend, serverOrigin, signInStep, store } from './src/transport.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids.filter((k) => k != null)); return n; };
-const locked = inExtension && globalThis.UPDATES_FOR.length === 0;
-const allowed = (p) => !inExtension || globalThis.updatesAllowed(p.id);
+const real = inExtension || inWebapp;
+const locked = real && globalThis.UPDATES_FOR.length === 0;
+const allowed = (p) => !real || globalThis.updatesAllowed(p.id);
 const FILTERS = { needsUpdate: 'Needs update', updated: 'Up to date', newer: 'Newer', unsupported: 'Not supported', all: 'All' };
 const STAGE = {
   queued: ['Queued', ''], waiting: ['Waiting', 'wait'], held: ['Needs you', 'wait'], sending: ['Sending file', 'go'], flashing: ['Installing', 'go'],
@@ -24,7 +25,7 @@ let printers = [], picked = new Set(), filter = 'needsUpdate', loading = false, 
 const keyOf = (p) => `${p.provider}:${p.id}`;
 const jobOf = (p) => runner.jobs.find((j) => j.key === keyOf(p));
 const inRun = (p) => { const s = jobOf(p)?.stage; return !!s && !['updated', 'failed', 'attention', 'skipped'].includes(s); };
-let queues = new Map(), queueError = '', prefsError = '', tab = location.hash === '#queues' ? 'queues' : 'printers', opened = false;
+let queues = new Map(), queueError = '', prefsError = '', signedOut = false, signingIn = false, signInError = '', tab = location.hash === '#queues' ? 'queues' : 'printers', opened = false;
 const actions = new Actions({ provider: providers.cloud, onChange: () => { render(); if (!actions.busy.size) live(); } });
 const queueOf = (p) => (p.provider === 'cloud' ? queues.get(p.id) : undefined);
 const busy = (p) => inRun(p) || actions.busy.has(p.id);
@@ -47,15 +48,17 @@ const queueView = queuesTab($('v-queues'), { el, printers: () => printers, queue
 
 async function setup() {
   const prefs = (await store.get('prefs')) ?? {};
+  if (inWebapp && prefs.selfOn && prefs.origin) await allowServer(prefs.origin);
   if (prefs.selfOn && prefs.token && prefs.origin) providers.self = new SelfHostedProvider(selfSend(prefs.origin, prefs.token), githubCatalog); else delete providers.self;
 }
 async function refresh() {
   if (loading) return;
+  if (signingIn) return;
   loading = true; render();
-  const next = []; problems = [];
+  const next = []; problems = []; signedOut = false;
   for (const p of Object.values(providers)) {
     try { next.push(...await p.list()); }
-    catch (e) { problems.push(`${p.label}: ${e.message}`); next.push(...printers.filter((x) => x.provider === p.key)); }
+    catch (e) { if (p.key === 'cloud' && e.kind === 'auth') signedOut = true; problems.push(p.key === 'cloud' && e.kind === 'auth' && inWebapp ? 'You are not signed in to Prusa.' : `${p.label}: ${e.message}`); next.push(...printers.filter((x) => x.provider === p.key)); }
   }
   printers = next.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
   loading = false; loadedAt = new Date();
@@ -72,8 +75,8 @@ function render() {
   $('t-queues').textContent = queues.size ? `Queues ${waiting}` : 'Queues';
   queueView.render();
   const s = runner.summary, count = (b) => printers.filter((p) => placeOf(p) === b).length;
-  $('mode').textContent = !inExtension ? 'Demo: pretend printers' : locked ? 'Read-only: updates are locked' : globalThis.UPDATES_FOR !== 'all' ? `Only ${printers.filter(allowed).map((p) => p.name).join(', ') || 'approved printers'} can be updated` : '';
-  const note = [runner.notice, ...problems, queueError, prefsError].filter(Boolean).join(' ');
+  $('mode').textContent = !real ? 'Demo: pretend printers' : locked ? 'Read-only: updates are locked' : globalThis.UPDATES_FOR !== 'all' ? `Only ${printers.filter(allowed).map((p) => p.name).join(', ') || 'approved printers'} can be updated` : '';
+  const note = [runner.notice, ...problems, queueError, prefsError, signingIn ? 'Sign in to Prusa in the window that opened. When you see your printers there, press I have signed in.' : '', signInError].filter(Boolean).join(' ');
   $('notice').textContent = note; $('notice').hidden = !note;
   const attention = runner.jobs.filter((j) => ['failed', 'attention', 'held'].includes(j.stage)).length;
   const totals = [[count('updated'), 'updated'], [count('needsUpdate'), 'remaining'], [s.active, 'updating now'], [attention, 'need a person'], [count('newer') + count('unsupported'), 'left alone']];
@@ -96,6 +99,8 @@ function render() {
   }
   const open = runner.jobs.some((j) => ['queued', 'waiting', 'sending'].includes(j.stage));
   $('clear').hidden = !runner.jobs.length || s.active > 0; $('restart').hidden = !inExtension || s.active > 0 || !/Restart extension/.test(note);
+  const settled = inWebapp && !s.active && !actions.busy.size;
+  $('signin').hidden = !(settled && signedOut && !signingIn); $('signed').hidden = !signingIn; $('signout').hidden = !(settled && !signedOut && !signingIn && printers.length);
   $('stop').hidden = !(runner.running && open); $('resume').hidden = runner.running || !open || locked;
   if (focus && document.activeElement?.id !== focus) $(focus)?.focus();
 }
@@ -178,6 +183,16 @@ async function removeJobs(groups) {
   });
   if (ok) for (const { p, jobs } of groups) if (!busy(p)) actions.remove(p, jobs.map((j) => j.id));
 }
+async function step(what) {
+  signInError = '';
+  try { signingIn = (await signInStep(what)).signingIn; } catch (e) { signInError = e.message; }
+  render();
+  if (!signingIn && !signInError && what !== 'status') { if (what === 'signout') { printers = []; queues = new Map(); } await refresh(); }
+}
+$('signin').onclick = () => step('signin'); $('signed').onclick = () => step('signin-done');
+$('signout').onclick = async () => {
+  if (await confirmed({ title: 'Sign out of Prusa here?', intro: 'This deletes the sign-in that Fleet Updater keeps on this computer. Your printers and your normal browser are not affected.', yes: 'Sign out' })) step('signout');
+};
 for (const t of ['printers', 'queues']) $(`t-${t}`).onclick = () => { tab = t; render(); live(); };
 $('settings').onclick = async () => {
   const prefs = (await store.get('prefs')) ?? {};
@@ -198,7 +213,7 @@ async function loop() {
   if (looping) return; looping = true;
   try {
     while (runner.jobs.some((j) => ['sending', 'flashing', 'restarting'].includes(j.stage)) || (runner.running && runner.jobs.some((j) => ['queued', 'waiting', 'held'].includes(j.stage)))) {
-      runner.tick(); await new Promise((r) => setTimeout(r, inExtension ? 1000 : 500));
+      runner.tick(); await new Promise((r) => setTimeout(r, real ? 1000 : 500));
     }
     runner.running = false;
   } finally { looping = false; }
@@ -207,7 +222,7 @@ async function loop() {
 /** Keeps versions and states current while the page is visible: two small requests every 10 seconds, the list and the queues. */
 let liveAt = null, liveBusy = false, liveError = false;
 async function live() {
-  if (liveBusy || loading || document.hidden || !printers.length) return;
+  if (liveBusy || loading || signingIn || document.hidden || !printers.length) return;
   liveBusy = true;
   try {
     let changed = false;
@@ -235,5 +250,6 @@ function clocks() {
 }
 document.addEventListener('visibilitychange', live);
 window.addEventListener('beforeunload', (e) => { if (runner.summary.active) e.preventDefault(); });
+if (inWebapp) await step('status');
 await setup(); runner.restore(await store.get('run')); render(); await refresh(); if (runner.summary.active) loop();
 live(); setInterval(live, 10_000); setInterval(clocks, 1000);

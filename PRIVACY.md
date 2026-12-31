@@ -2,7 +2,7 @@
 
 Last updated: 2026-12-30
 
-The extension does not collect, sell or share your data. It has no analytics, advertising or tracking, and nothing is sent to the developer.
+This covers the Chrome extension and the web app that runs on your own computer. Neither one collects, sells or shares your data. There is no analytics, advertising or tracking, and nothing is sent to the developer.
 
 **What it reads.** Your printers' names, models, versions, states and queues, from Prusa Connect, to show them to you and carry out the commands you confirm.
 
@@ -16,5 +16,7 @@ The extension does not collect, sell or share your data. It has no analytics, ad
 - If you set up a self-hosted server: its address and the API credential you entered.
 
 Removing the extension deletes this stored data.
+
+**The web app** makes the same requests, but from a separate Chrome or Edge profile on your computer instead of your own tab. You sign in to Prusa in that browser window, so the web app never sees your password. The sign-in stays in that profile. The Prusa page's own access token is used there to make requests and is not copied out of it. **Sign out** deletes the profile. The run progress and self-hosted settings above are kept in the browser where you open the page.
 
 Questions: open an issue in this repository.
