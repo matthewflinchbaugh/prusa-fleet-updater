@@ -96,3 +96,8 @@ Plain JavaScript with no dependencies or build step.
 - `src/lock.js` can limit commands to chosen printers.
 
 `npm test` runs the tests against a simulated server. `npm run demo`, then http://localhost:4178/dashboard.html, shows the page with pretend printers.
+
+## Licence
+Copyright (C) 2026 matthewflinchbaugh
+
+Licensed under the GNU Affero General Public License, version 3, the same licence PrusaSlicer uses. See [LICENSE](LICENSE). It comes with no warranty.
