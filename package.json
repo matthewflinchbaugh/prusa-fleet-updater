@@ -4,11 +4,13 @@
   "type": "module",
   "scripts": {
     "start": "node webapp/server.js",
+    "install-app": "node webapp/install.js install",
+    "uninstall-app": "node webapp/install.js uninstall",
     "test": "node --test test/*.test.js",
     "demo": "node test/demo-server.js"
   },
   "license": "AGPL-3.0-only",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "engines": {
     "node": ">=22"
   }

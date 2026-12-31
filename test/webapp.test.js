@@ -2,17 +2,19 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { createApp, selfAllows } from '../webapp/server.js';
-import { findBrowser } from '../webapp/browser.js';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createApp, openCommand, selfAllows } from '../webapp/server.js';
+import { PrusaWindow, findBrowser } from '../webapp/browser.js';
 import { FakeConnect } from './fake-connect.js';
 
 const KEY = 'k'.repeat(64), ID = '00000000-0000-4000-8000-000000000001', FLASH = { method: 'POST', path: `/app/printers/${ID}/commands/sync`, body: { command: 'SET_PRINTER_READY', kwargs: {} } };
-async function app(window = {}) {
+async function app(window = {}, quit = () => {}) {
   const probe = http.createServer().listen(0, '127.0.0.1'); await new Promise((r) => probe.once('listening', r));
   const { port } = probe.address(); await new Promise((r) => probe.close(r));
   const sent = [], fake = new FakeConnect(); fake.add('A');
   const w = { signingIn: false, startSignIn: async () => { w.signingIn = true; }, finishSignIn: async () => { w.signingIn = false; }, signOut: async () => {}, request: async (r) => { sent.push(r); return fake.handle(r); }, ...window };
-  const server = createApp({ window: w, key: KEY, port }); await new Promise((r) => server.listen(port, '127.0.0.1', r));
+  const server = createApp({ window: w, key: KEY, port, quit }); await new Promise((r) => server.listen(port, '127.0.0.1', r));
   const call = (path, { method = 'POST', headers = {}, body } = {}) => new Promise((ok, no) => {
     const q = http.request({ host: '127.0.0.1', port, path, method, headers: { ...(method === 'POST' ? { 'x-fleet-key': KEY } : {}), ...headers } }, async (r) => { let t = ''; for await (const c of r) t += c; let j; try { j = JSON.parse(t); } catch { j = t; } ok({ status: r.statusCode, body: j, headers: r.headers }); });
     q.on('error', no); q.end(typeof body === 'string' || body === undefined ? body : JSON.stringify(body));
@@ -85,4 +87,64 @@ test('web app: the self-hosted requests this tool makes are the ones allowed', a
   await p.list(); await p.status('dev:1'); await p.deliver(d); await p.flash(d);
   assert.equal(seen.length, 4); for (const r of seen) assert.ok(selfAllows(r), `${r.method} ${r.path}`);
   assert.match(await readFile(new URL('../webapp/browser.js', import.meta.url), 'utf8'), /remote-debugging-pipe/);
+});
+
+test('app: a second start finds the running copy, and nothing else', async (t) => {
+  const { remember, forget, findRunning, pageAddress } = await import('../webapp/running.js');
+  const { mkdtemp, stat, writeFile, rm } = await import('node:fs/promises');
+  const home = await mkdtemp(join(tmpdir(), "fleet it's a test ")); t.after(() => rm(home, { recursive: true }));
+  assert.equal(await findRunning(home), null, 'no file');
+  const a = await app(); t.after(a.close);
+  await remember({ port: a.port, key: KEY }, home);
+  if (process.platform !== 'win32') assert.equal((await stat(join(home, 'running.json'))).mode & 0o777, 0o600);
+  assert.equal(pageAddress(await findRunning(home)), `http://127.0.0.1:${a.port}/dashboard.html#key=${KEY}`);
+  await forget({ key: 'another start' }, home); assert.ok(await findRunning(home), 'only its own file is removed');
+  await forget({ key: KEY }, home); assert.equal(await findRunning(home), null);
+  await remember({ port: a.port, key: 'z'.repeat(64) }, home); assert.equal(await findRunning(home), null, 'left over from an earlier start');
+  const seen = [], other = http.createServer((q, r) => { seen.push(q.url + JSON.stringify(q.headers)); r.end('{"proof":"nope"}'); });
+  await new Promise((r) => other.listen(0, '127.0.0.1', r)); t.after(() => { other.close(); other.closeAllConnections(); });
+  await remember({ port: other.address().port, key: KEY }, home); assert.equal(await findRunning(home), null, 'a different program on that port');
+  assert.ok(seen.length === 1 && !seen[0].includes(KEY), 'the key is not given to it');
+  await writeFile(join(home, 'running.json'), 'broken{'); assert.equal(await findRunning(home), null);
+});
+
+test('app: quit needs the key, and the page opens in its own window when it can', async (t) => {
+  let quits = 0; const a = await app({}, () => { quits++; }); t.after(a.close);
+  assert.equal((await a.call('/quit', { headers: { 'x-fleet-key': 'x'.repeat(64) } })).status, 403);
+  assert.equal((await a.call('/quit', { method: 'GET' })).status, 404);
+  assert.equal((await a.call('/hello?n=short', { method: 'GET' })).status, 404);
+  assert.equal((await a.call('/stopped.html', { method: 'GET' })).status, 200);
+  assert.equal((await a.call('/quit')).status, 200); await new Promise((r) => setTimeout(r, 1200)); assert.equal(quits, 1);
+  const u = 'http://127.0.0.1:1/#key=a', chrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+  assert.deepEqual(openCommand(u, { asApp: true, platform: 'darwin', browser: chrome }), ['open', ['-na', '/Applications/Google Chrome.app', '--args', `--app=${u}`]]);
+  assert.deepEqual(openCommand(u, { asApp: true, platform: 'win32', browser: 'C:\\c.exe' }), ['C:\\c.exe', [`--app=${u}`]]);
+  assert.deepEqual(openCommand(u, { asApp: false, platform: 'darwin', browser: chrome }), ['open', [u]]);
+});
+
+test('app: installs beside other files, replaces only its own app, and removes only what it made', { skip: process.platform !== 'darwin' }, async (t) => {
+  const { installMac, uninstallMac } = await import('../webapp/install.js');
+  const { mkdtemp, mkdir, readFile: read, readlink, rm, stat, writeFile } = await import('node:fs/promises');
+  const { execFileSync } = await import('node:child_process');
+  const base = await mkdtemp(join(tmpdir(), "fleet it's a \"test\" ")); t.after(() => rm(base, { recursive: true }));
+  const where = { apps: join(base, 'Applications'), desktop: join(base, 'Desktop') }; await mkdir(where.desktop);
+  const { app: made, icon } = await installMac(where);
+  assert.equal(await readlink(icon), made);
+  const inside = join(made, 'Contents/Resources');
+  for (const f of ['app/webapp/server.js', 'app/dashboard.html', 'app/src/providers/cloud.js', 'app/webapp/stopped.html', 'node-path', 'applet.icns']) assert.ok(await stat(join(inside, f)), f);
+  execFileSync('/usr/bin/codesign', ['--verify', '--strict', made]);
+  const sh = (...a) => execFileSync('/bin/sh', [join(inside, 'start.sh'), ...a], { env: { ...process.env, HOME: base } }).toString().trim();
+  assert.equal(sh('alive', String(process.pid)), 'no', 'another program is not ours'); sh('stop', String(process.pid));
+  await writeFile(join(inside, 'app/old'), 'x'); await installMac(where); await assert.rejects(stat(join(inside, 'app/old')), 'replaced');
+  await rm(icon); await writeFile(icon, 'mine'); assert.equal((await installMac(where)).icon, null);
+  await uninstallMac(where); await assert.rejects(stat(made)); assert.equal(await read(icon, 'utf8'), 'mine');
+  await mkdir(join(made, 'Contents'), { recursive: true }); await writeFile(join(made, 'Contents/keep'), 'x');
+  await assert.rejects(installMac(where), /different app/); await assert.rejects(uninstallMac(where), /different app/); assert.ok(await stat(join(made, 'Contents/keep')));
+});
+
+test('web app: requests that arrive together at a cold start share one browser', async () => {
+  const w = new PrusaWindow({ browser: 'x', profile: 'x' }); let starts = 0;
+  w.connect = async () => { starts++; await new Promise((r) => setTimeout(r, 20)); w.child = { exitCode: null, signalCode: null }; };
+  w.ask = async () => ({ status: 200 });
+  await Promise.all([1, 2, 3].map(() => w.request({ method: 'GET', path: '/app/login' }))); assert.equal(starts, 1);
+  w.child.exitCode = 0; await w.request({ method: 'GET', path: '/app/login' }); assert.equal(starts, 2, 'a closed one is started again');
 });

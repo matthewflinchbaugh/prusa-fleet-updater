@@ -5,7 +5,7 @@ import { CloudProvider } from './src/providers/cloud.js';
 import { SelfHostedProvider } from './src/providers/selfhosted.js';
 import { Actions, SHEET, check, stateText } from './src/actions.js';
 import { queuesTab } from './queues.js';
-import { allowServer, cloudSend, githubCatalog, inExtension, inWebapp, selfSend, serverOrigin, signInStep, store } from './src/transport.js';
+import { allowServer, cloudSend, githubCatalog, inExtension, inWebapp, leavePage, leaving, selfSend, serverOrigin, signInStep, store } from './src/transport.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids.filter((k) => k != null)); return n; };
@@ -190,6 +190,13 @@ async function step(what) {
   if (!signingIn && !signInError && what !== 'status') { if (what === 'signout') { printers = []; queues = new Map(); } await refresh(); }
 }
 $('signin').onclick = () => step('signin'); $('signed').onclick = () => step('signin-done');
+$('quit').hidden = !inWebapp;
+$('quit').onclick = async () => {
+  const n = runner.summary.active;
+  if (n && !(await confirmed({ title: 'Quit while updates are running?', intro: `${plural(n, 'printer')} not finished yet. Printers that are already installing carry on, but this page can no longer follow them, and waiting ones will not start.`, yes: 'Quit' }))) return;
+  try { await signInStep('quit'); } catch (e) { signInError = e.message; return render(); }
+  window.close(); setTimeout(leavePage, 400); // a page that may not close itself says that it stopped
+};
 $('signout').onclick = async () => {
   if (await confirmed({ title: 'Sign out of Prusa here?', intro: 'This deletes the sign-in that Fleet Updater keeps on this computer. Your printers and your normal browser are not affected.', yes: 'Sign out' })) step('signout');
 };
@@ -249,7 +256,31 @@ function clocks() {
   $('live').textContent = liveError ? 'Cannot reach Connect, retrying' : liveAt ? `Live, checked ${ago(Date.now() - liveAt)} ago` : '';
 }
 document.addEventListener('visibilitychange', live);
-window.addEventListener('beforeunload', (e) => { if (runner.summary.active) e.preventDefault(); });
-if (inWebapp) await step('status');
+window.addEventListener('beforeunload', (e) => { if (runner.summary.active && !leaving) e.preventDefault(); });
+/**
+ * Opening the app again shows a second page, but only one may run updates. The older page closes
+ * itself, unless it is in the middle of something; then the new one waits here.
+ */
+async function onlyPage() {
+  const name = `fleet-page-${sessionStorage.getItem('key')}`, hold = (got) => new Promise(() => got()), others = new BroadcastChannel(name);
+  others.onmessage = () => {
+    if (runner.summary.active || actions.busy.size || document.querySelector('dialog[open]') || document.body.classList.contains('second')) return;
+    window.close(); setTimeout(leavePage, 500);
+  };
+  if (await new Promise((r) => navigator.locks.request(name, { ifAvailable: true }, (lock) => { if (!lock) return r(false); return hold(() => r(true)); }))) return;
+  const note = Object.assign(document.createElement('p'), { id: 'second', textContent: 'Fleet Updater is busy in another window. Use that one. If you close it, this page takes over.' });
+  document.body.prepend(note); document.body.classList.add('second');
+  others.postMessage('opened again');
+  await new Promise((r) => navigator.locks.request(name, () => hold(r)));
+  note.remove(); document.body.classList.remove('second');
+}
+/** The application's own window closes once the program has stopped, for example after quitting from the Dock. */
+let misses = 0;
+async function programGone() {
+  misses = await fetch('/hello').then(() => 0, () => misses + 1);
+  if (misses >= 2 && !runner.summary.active) window.close();
+}
+if (inWebapp && sessionStorage.getItem('own-window')) setInterval(programGone, 3000);
+if (inWebapp) { await onlyPage(); await step('status'); }
 await setup(); runner.restore(await store.get('run')); render(); await refresh(); if (runner.summary.active) loop();
 live(); setInterval(live, 10_000); setInterval(clocks, 1000);

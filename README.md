@@ -1,6 +1,6 @@
 # Fleet Updater for Prusa Connect
 
-Manage many Prusa printers from one page. Use it as a **Chrome extension** or as a **web app that runs on your own computer**:
+Manage many Prusa printers from one page. Use it as a **Chrome extension** or as a **web app that runs on your own computer**, which can also be [installed as an application](#install-it-as-an-application) with its own icon:
 
 - **Update firmware** on every printer you pick, and see which are done, updating or waiting.
 - **Set printers ready or not ready**, several at once.
@@ -44,6 +44,23 @@ Both show the same page. Use only one of them at a time, because they do not kno
 3. Check that the printers and versions match what Prusa Connect shows.
 
 The dashboard uses your signed-in Prusa Connect tab. If none is open, it opens a pinned one by itself. There is nothing else to configure for the cloud service.
+
+## Install it as an application
+This puts **Fleet Updater** on your computer with its own icon and no terminal window. It is the web app below, made easier to open.
+
+1. Install [Node.js](https://nodejs.org) 22 or newer, and Google Chrome or Microsoft Edge if you have neither.
+2. Click the green **Code** button on this page, then **Download ZIP**, and unzip it.
+3. Open the `webapp` folder and double-click the installer:
+   - **Mac:** `Install Fleet Updater.command`. If macOS blocks it, open a terminal in the unzipped folder and run `npm run install-app`.
+   - **Windows:** `Install Fleet Updater.bat`. This one has not been tried on a real Windows computer yet.
+4. Open **Fleet Updater** from the desktop, or from your own Applications folder (Mac) or the Start menu (Windows). Sign in as described in step 4 of the next section.
+
+- **Bring the window back:** click its icon in the Dock (Mac), or open Fleet Updater again. Closing the window does not stop the program.
+- **Stop it:** press **Quit** on the page. On a Mac you can also quit from the Dock, but that does not warn you about running updates.
+- **Update it:** quit, download the new version, and run the installer again. macOS may show an App Management notice, because the installer replaces the old app.
+- **Remove it:** quit, then run `npm run uninstall-app` in the unzipped folder (download it again if you deleted it). It asks whether to delete the saved Prusa sign-in too.
+
+The app keeps its own copy of the files, so you can delete the download afterwards.
 
 ## Run it as a web app
 1. Install [Node.js](https://nodejs.org) 22 or newer, and Google Chrome or Microsoft Edge if you have neither.

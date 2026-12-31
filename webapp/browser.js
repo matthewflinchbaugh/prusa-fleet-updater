@@ -62,7 +62,8 @@ export class PrusaWindow {
 
   start() {
     if (this.signingIn) throw new Error('Finish signing in first');
-    if (this.child && !gone(this.child)) return this.starting;
+    // child is set a moment later, so requests that arrive together must share the same start.
+    if (this.starting && !(this.child && gone(this.child))) return this.starting;
     return (this.starting = this.connect().catch(async (e) => { await this.stop(); throw e; }));
   }
 

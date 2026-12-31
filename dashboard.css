@@ -24,3 +24,4 @@ dialog label{display:block;margin:10px 0}dialog input[type=password],dialog inpu
 .queue ol{list-style:none;margin:0;padding:0}.queue li{border-top:1px solid var(--line)}.queue li label{display:flex;gap:8px;align-items:flex-start;padding:8px 12px 8px 32px}
 .empties{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px 24px}#c-body{max-height:60vh;overflow-y:auto;overflow-wrap:anywhere}
 .every{font-weight:600}#c-foot p{margin:12px 0 0}#c-foot p:empty{display:none}
+body.second > :not(#second) { display: none; }

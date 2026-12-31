@@ -5,7 +5,11 @@ const TAB_WAIT_MS = globalThis.TAB_WAIT_MS ?? 500;
 export const inExtension = !!globalThis.chrome?.runtime?.id;
 /** Served by webapp/server.js on this computer. */
 export const inWebapp = !inExtension && !!globalThis.document?.querySelector('meta[name="fleet-mode"][content="webapp"]');
-if (inWebapp && location.hash.startsWith('#key=')) { sessionStorage.setItem('key', location.hash.slice(5)); history.replaceState(null, '', location.pathname); }
+if (inWebapp && location.hash.startsWith('#key=')) { const [key, own] = location.hash.slice(5).split('&'); sessionStorage.setItem('key', key); sessionStorage.setItem('own-window', own ?? ''); history.replaceState(null, '', location.pathname); }
+
+/** Shows that this page's program is gone. Nothing more is sent from it. */
+export let leaving = false;
+export function leavePage() { leaving = true; location.replace('/stopped.html'); }
 
 /** Asks the local program. Its answer may say blocked or setup (nothing was sent) or error (unclear). */
 async function local(path, { json, raw, header } = {}) {
@@ -13,7 +17,7 @@ async function local(path, { json, raw, header } = {}) {
   try {
     r = await fetch(path, { method: 'POST', body: raw ?? JSON.stringify(json ?? {}), headers: { 'x-fleet-key': sessionStorage.getItem('key') ?? '', ...(header ? { 'x-fleet-request': encodeURIComponent(JSON.stringify(header)) } : {}) } });
   } catch { throw new ProviderError('unclear', 'Fleet Updater is not answering. Check that its window is still open'); }
-  if (r.status === 403) throw new ProviderError('setup', 'This page is not connected. Open it again with the private address in the Fleet Updater window');
+  if (r.status === 403 && r.headers.get('x-fleet-refused')) { leavePage(); throw new ProviderError('setup', 'This page is not connected. Open it again with the private address in the Fleet Updater window'); }
   return r;
 }
 async function localAnswer(path, options) {
@@ -23,7 +27,7 @@ async function localAnswer(path, options) {
   if (!res || res.error || !res.status) throw new ProviderError('unclear', res?.error ?? res?.message ?? 'No answer');
   return res;
 }
-/** what: status, signin, signin-done or signout. */
+/** what: status, signin, signin-done, signout or quit. */
 export async function signInStep(what) {
   const r = await local(`/${what}`), body = await r.json().catch(() => null);
   if (!r.ok) throw new ProviderError('setup', body?.message ?? 'That did not work');
