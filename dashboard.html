@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fleet Updater for Prusa Connect</title><link rel="icon" href="icons/icon-48.png"><link rel="stylesheet" href="dashboard.css"></head>
+<body>
+<header><h1>Fleet firmware</h1><span id="mode"></span><div class="grow"></div>
+  <span id="live" class="dim" role="status"></span><button id="settings">Settings</button><button id="refresh">Refresh</button></header>
+<div id="notice" role="status" hidden></div>
+<div id="tabs" role="tablist" aria-label="View"><button role="tab" id="t-printers" aria-controls="v-printers">Printers</button><button role="tab" id="t-queues" aria-controls="v-queues">Queues</button></div>
+<main id="v-printers" role="tabpanel" aria-labelledby="t-printers">
+<section id="totals" aria-label="Totals"></section>
+<div id="bar" aria-hidden="true"></div>
+<nav><div id="filters" role="group" aria-label="Filter"></div><div class="grow"></div>
+  <button id="restart" hidden>Restart extension</button><button id="clear" hidden>Clear this run</button><button id="stop" hidden>Stop</button><button id="resume" hidden>Resume</button><button id="ready">Set ready</button><button id="next">Start next</button><button id="unready">Set not ready</button><button id="update" class="primary" disabled>Update selected</button></nav>
+<div class="scroll"><table><thead><tr><th><input type="checkbox" id="all" aria-label="Select all printers shown"></th><th>Printer</th><th>Model</th><th>Current</th><th>Target</th><th>Status</th><th>Next in queue</th><th>Changed</th></tr></thead><tbody id="rows"></tbody></table></div>
+<p id="empty" hidden></p>
+</main>
+<main id="v-queues" role="tabpanel" aria-labelledby="t-queues" hidden></main>
+<dialog id="confirm"><form method="dialog"><h2 id="c-title"></h2><div id="c-body"></div><div id="c-foot"></div><menu><button value="no">Cancel</button><button value="yes" class="primary" id="c-yes">Start updates</button></menu></form></dialog>
+<dialog id="prefs"><form method="dialog"><h2>Settings</h2><label><input type="checkbox" id="self-on"> Include a self-hosted Prusa Connect server</label>
+<label>Server address<input type="url" id="self-origin" autocomplete="off" placeholder="http://192.168.1.50:8080"></label>
+<label>API credential (administer scope)<input type="password" id="self-token" autocomplete="off" placeholder="Paste it here yourself"></label>
+<p class="dim">Kept only in this browser. Create it in the server under Settings, API credentials.</p><menu><button value="no">Cancel</button><button value="yes" class="primary">Save</button></menu></form></dialog>
+<script src="src/lock.js"></script><script type="module" src="dashboard.js"></script></body></html>

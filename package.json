@@ -1,0 +1,2 @@
+{ "name": "prusa-fleet-updater", "private": true, "type": "module",
+  "scripts": { "test": "node --test test/*.test.js", "demo": "node test/demo-server.js" } }
