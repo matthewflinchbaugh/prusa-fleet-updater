@@ -9,7 +9,7 @@ import { join } from 'node:path';
 
 export const CONNECT = 'https://connect.prusa3d.com';
 const PAGE = `${CONNECT}/printers`; // the real page, because it renews its own sign-in
-const SCRIPT = await readFile(new URL('./page-request.js', import.meta.url), 'utf8');
+const SCRIPT = await readFile(new URL('../src/page-request.js', import.meta.url), 'utf8');
 const REQUEST_MS = 45_000;
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 

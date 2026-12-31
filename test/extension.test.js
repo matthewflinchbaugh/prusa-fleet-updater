@@ -6,7 +6,7 @@ import vm from 'node:vm';
 import { FakeConnect } from './fake-connect.js';
 
 const read = (f) => readFile(new URL(`../${f}`, import.meta.url), 'utf8');
-const scripts = (await Promise.all(['src/lock.js', 'src/relay-rules.js', 'content.js'].map(read))).join('\n');
+const scripts = (await Promise.all(['src/lock.js', 'src/relay-rules.js', 'src/page-request.js', 'content.js'].map(read))).join('\n');
 const OLD_LOCK = "\nglobalThis.UPDATES_FOR = ['00000000-0000-4000-8000-0000000000bb'];";
 let fake, tabs, clock, opens;
 globalThis.TAB_WAIT_MS = 1;
@@ -14,8 +14,8 @@ globalThis.TAB_WAIT_MS = 1;
 /** mode: "current", "old" (still on an older lock) or "orphan" (extension reloaded, tab not) */
 function addTab(mode) {
   const t = { id: tabs.length + 1, mode, listener: null };
-  const box = vm.createContext({ AbortSignal, URL, chrome: { runtime: { id: 'x', onMessage: { addListener: (f) => { t.listener = f; } } } },
-    fetch: async (path, o) => { const r = fake.handle({ method: o.method, path, body: o.body && JSON.parse(o.body) }); return { status: r.status, json: async () => r.body }; } });
+  const box = vm.createContext({ AbortSignal, URL, localStorage: { getItem: (k) => (k === 'auth.access_token' ? 'page-token' : null) }, chrome: { runtime: { id: 'x', onMessage: { addListener: (f) => { t.listener = f; } } } },
+    fetch: async (path, o) => { if (o.headers.authorization !== 'Bearer page-token') return { status: 401, json: async () => ({}) }; const r = fake.handle({ method: o.method, path, body: o.body && JSON.parse(o.body) }); return { status: r.status, json: async () => r.body }; } });
   vm.runInContext(scripts, box);
   if (mode === 'old') vm.runInContext(OLD_LOCK, box);
   tabs.push(t); return t;

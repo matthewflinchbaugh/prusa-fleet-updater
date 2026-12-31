@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Fleet Updater for Prusa Connect",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Unofficial. Update printer firmware, set printers ready and manage queues across Prusa Connect, all from one page.",
   "action": {
     "default_title": "Open Fleet Updater"
@@ -23,6 +23,7 @@
       "js": [
         "src/lock.js",
         "src/relay-rules.js",
+        "src/page-request.js",
         "content.js"
       ],
       "run_at": "document_start"

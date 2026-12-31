@@ -7,7 +7,7 @@ This covers the Chrome extension and the web app that runs on your own computer.
 **What it reads.** Your printers' names, models, versions, states and queues, from Prusa Connect, to show them to you and carry out the commands you confirm.
 
 **Where requests go**
-- `connect.prusa3d.com`, from your own signed-in tab. The extension does not read or store your password or sign-in cookies.
+- `connect.prusa3d.com`, from your own signed-in tab. The extension never sees your password and does not read your cookies. From version 1.1.0 it uses the access token that Prusa's page keeps in that tab, inside that tab only, to make requests to Prusa Connect. It does not store the token or send it anywhere else.
 - Your own self-hosted server, only if you add one in Settings and allow it in Chrome.
 - `github.com`, `api.github.com` and `release-assets.githubusercontent.com`, only when a self-hosted server is set up, to find and download Prusa's firmware files.
 

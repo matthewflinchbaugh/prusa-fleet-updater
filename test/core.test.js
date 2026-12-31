@@ -231,7 +231,8 @@ test('content script sends commands only to unlocked printers', async () => {
   const realFetch = globalThis.fetch;
   globalThis.fetch = async (path, o) => { sent.push([o.method, path]); return { status: 200, json: async () => ({}) }; };
   try {
-    await import('../content.js');
+    globalThis.localStorage ??= { getItem: () => null };
+    await import('../src/page-request.js'); await import('../content.js');
     const first = '00000000-0000-4000-8000-0000000000bb', other = '00000000-0000-4000-8000-0000000000aa';
     const ask = (id) => new Promise((r) => listener({ type: 'relay', request: { method: 'POST', path: `/app/printers/${id}/commands/sync`, body: { command: 'FLASH', kwargs: { path: '/usb/A.BBF' } } } }, { id: 'x' }, r));
     globalThis.UPDATES_FOR = [first];
