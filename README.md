@@ -15,12 +15,48 @@ A Chrome extension that manages many Prusa printers from one page:
 > **Unofficial.** This project is not made, endorsed or supported by Prusa Research. "Prusa" and "Prusa Connect" belong to their owner. It uses the same web requests as the Prusa Connect site, which are not a documented public API, so it can stop working if Prusa changes the site.
 
 ## Install
-1. Download this repository (Code, then Download ZIP) and unzip it.
-2. Open `chrome://extensions` and turn on **Developer mode**.
-3. Choose **Load unpacked** and pick the folder.
-4. Sign in at https://connect.prusa3d.com, then click the extension's icon.
 
-After changing or updating the files, press the reload arrow on the extension's card and open a new dashboard. Needs Chrome 116 or newer.
+**You need**
+- Google Chrome 116 or newer on a computer.
+- A Prusa account with your printers already added to [Prusa Connect](https://connect.prusa3d.com).
+- For firmware updates, a USB stick in each printer. The firmware file is stored on it.
+
+**Steps**
+1. On this page, click the green **Code** button, then **Download ZIP**.
+2. Unzip it and move the folder somewhere permanent, such as Documents. Chrome runs the extension from that folder, so it stops working if you delete or move it.
+3. In Chrome, open `chrome://extensions`.
+4. Turn on **Developer mode** (top right).
+5. Click **Load unpacked** and choose the unzipped folder, the one that contains `manifest.json`.
+6. Optional: click the puzzle-piece icon in Chrome's toolbar and pin **Fleet Updater for Prusa Connect**.
+
+## Set up
+1. Open https://connect.prusa3d.com in the same Chrome profile and sign in.
+2. Click the extension's icon. The dashboard opens and lists your printers within a few seconds.
+3. Check that the printers and versions match what Prusa Connect shows.
+
+The dashboard uses your signed-in Prusa Connect tab. If none is open, it opens a pinned one by itself. There is nothing else to configure for the cloud service.
+
+## First use
+Start small, with one printer you can see.
+
+1. **Set ready:** tick an idle printer with an empty queue, press **Set ready**, confirm the sheet, and wait for its row to say "Set ready". Then use **Set not ready** to undo it.
+2. **Update firmware:** open the **Needs update** filter, tick one printer, press **Update selected**, and confirm. Its row goes through Sending file, Installing and Restarting to Updated.
+3. **Manage queues:** open the **Queues** tab, tick the jobs you no longer need, and press **Remove selected**. **Clear queue** removes every waiting job on one printer.
+
+## Update the extension
+1. Download the ZIP again and replace the files in the same folder.
+2. In `chrome://extensions`, press the reload arrow on the extension's card.
+3. Close the old dashboard and click the icon to open a new one.
+
+## If something does not work
+| What you see | What to do |
+|---|---|
+| No printers, or "Sign in again" | Sign in at https://connect.prusa3d.com in the same Chrome profile, then press **Refresh** |
+| "The extension is out of date in Chrome" | Press **Restart extension**, then open the dashboard again |
+| The confirm button is grey | Tick every box in the list. The line above the button says how many are left |
+| A printer cannot be ticked | It is offline, or already busy with an update or command |
+| **Set ready** leaves out a printer | It has a job waiting. Use **Start next** instead, or remove the job first |
+| "Needs attention" or "Not confirmed" | Look at the printer's own screen before trying again. Do not switch it off during an installation |
 
 ## Before you use it
 These commands act on real machines.
@@ -39,7 +75,14 @@ These commands act on real machines.
 - "Start next" sets a printer ready and relies on Prusa Connect to start the first job. This part has been tested only against a simulated server.
 
 ## Self-hosted Prusa Connect
-Optional, under **Settings**. Enter your server's address and an API credential you created there. Chrome asks before the extension may reach that address. The credential is kept only in this browser. Firmware updates through a self-hosted server have been tested only against a simulated server. The ready and queue controls are for the cloud service only.
+Optional.
+
+1. On your server, open **Settings**, then **API credentials**, and create one with the administer scope.
+2. In the dashboard, press **Settings** and tick **Include a self-hosted Prusa Connect server**.
+3. Enter the server's address, such as `http://192.168.1.50:8080`, paste the credential, and press **Save**.
+4. Chrome asks for access to that address and to GitHub, where the firmware files come from. Allow it.
+
+The credential is kept only in this browser. Firmware updates through a self-hosted server have been tested only against a simulated server. The ready and queue controls are for the cloud service only.
 
 ## Privacy
 Nothing is collected, and no data is sent to the developer. See [PRIVACY.md](PRIVACY.md).
